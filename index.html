@@ -23,6 +23,7 @@
   #ui input[type=date],#ui2 input[type=date]{font-size:12px}
   #ui hr,#ui2 hr{border:0;border-top:1px solid #ddd;margin:8px 0}
   #ui2{right:auto;left:12px;max-width:290px}
+  @media (max-width:700px){ #ui,#ui2{max-width:47vw;font-size:12px;left:auto} #ui2{left:12px;right:auto} }
   .sw{display:inline-block;width:10px;height:10px;margin-right:6px;border:1px solid #666;vertical-align:middle}
   #note{z-index:10;position:absolute;bottom:8px;left:12px;font-size:11px;color:#444;background:rgba(255,255,255,.8);padding:3px 7px;border-radius:3px}
 </style>
@@ -93,8 +94,11 @@ const SAT = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYF
 const host = document.getElementById('c');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xeef0f3);
-const renderer = new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const MOBILE = matchMedia('(pointer:coarse)').matches || Math.min(screen.width,screen.height)<700;   // teléfono/tableta: menos carga para el GPU
+const renderer = new THREE.WebGLRenderer({antialias:!MOBILE, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE?1.25:2));
+renderer.domElement.addEventListener('webglcontextlost',e=>{ e.preventDefault(); },false);          // permite que el navegador restaure el contexto
+renderer.domElement.addEventListener('webglcontextrestored',()=>{ try{ renderer.shadowMap.needsUpdate=true; }catch(_){} },false);
 renderer.setSize(innerWidth, innerHeight);
 host.appendChild(renderer.domElement);
 
@@ -115,7 +119,7 @@ controls.screenSpacePanning = true;
 const hemi = new THREE.HemisphereLight(0xffffff, 0xb0b4ba, 0.95); scene.add(hemi);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(-20,40,25); scene.add(sun); scene.add(sun.target);
-sun.castShadow = true; sun.shadow.mapSize.set(4096,4096); sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.03;
+sun.castShadow = true; sun.shadow.mapSize.set(MOBILE?2048:4096, MOBILE?2048:4096); sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.03;
 Object.assign(sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,near:5,far:320}); sun.shadow.camera.updateProjectionMatrix();
 
 /* ====================== Constantes ====================== */
@@ -703,8 +707,11 @@ $('sPlay').addEventListener('click',e=>{ playing=!playing; e.target.textContent=
 document.querySelectorAll('#ui2 [data-d]').forEach(b=>b.addEventListener('click',()=>{ $('sDate').value=$('sDate').value.slice(0,4)+'-'+b.dataset.d; sunUpdate(true); }));
 sunUpdate(true);
 
+if(MOBILE){ ['ui','ui2'].forEach(i=>{ const e=document.getElementById(i); if(e) e.removeAttribute('open'); }); }   // en el celular los menús arrancan cerrados
+let _rw=0,_rh=0;
 function onResize(){ const w=host.clientWidth||innerWidth, h=host.clientHeight||innerHeight;
-  persp.aspect=w/h; persp.updateProjectionMatrix(); fitOrtho(); renderer.setSize(w,h); }
+  if(w===_rw && h===_rh) return;                       // en el celular el navegador dispara resize al mover la barra de direcciones: no redimensionar si el tamaño no cambió
+  _rw=w; _rh=h; persp.aspect=w/h; persp.updateProjectionMatrix(); fitOrtho(); renderer.setSize(w,h); }
 addEventListener('resize',onResize); try{new ResizeObserver(onResize).observe(host);}catch(e){} onResize();
 (function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene,camera); updateLabels(); sunFrame(); })();
 window.__ready = true;
