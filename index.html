@@ -72,6 +72,9 @@
   <details open><summary>Inversores</summary>
     <label><input type="checkbox" data-g="inv" checked><span class="sw" style="background:#eceeef"></span>Área de talleres · 3 inversores (30 kW total, 120/240 V)</label>
   </details>
+  <details open><summary>Baterías</summary>
+    <label><input type="checkbox" data-g="bat" checked><span class="sw" style="background:#d6d8da"></span>Área de talleres · 2 stacks de 4 módulos de 5.12 kWh (40.96 kWh)</label>
+  </details>
   <details open><summary>Opciones</summary>
     <label><input type="checkbox" data-g="terreno"><span class="sw" style="background:#f5b800"></span>Linderos del terreno</label>
     <label><input type="checkbox" id="sat" checked>Foto satelital</label>
@@ -163,7 +166,7 @@ const EDGE_E = new THREE.LineBasicMaterial({color:0x222222,transparent:true,opac
 /* ====================== Modelo ====================== */
 const model = new THREE.Group(); scene.add(model);
 const G = {};
-['base','existente','deposito','vecino','aulas','talleres','parque','oficinas','terreno','pan_t','pan_d','inv'].forEach(k=>{G[k]=new THREE.Group(); model.add(G[k]);});
+['base','existente','deposito','vecino','aulas','talleres','parque','oficinas','terreno','pan_t','pan_d','inv','bat'].forEach(k=>{G[k]=new THREE.Group(); model.add(G[k]);});
 
 // foto satelital
 const sat = new THREE.Mesh(new THREE.PlaneGeometry(satW,satH), new THREE.MeshBasicMaterial({color:0xffffff}));
@@ -491,6 +494,30 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
   [2.3,3.82,5.34].forEach(b=>{ const g=inverter(); g.position.set(0.25+ID/2+0.01,base,-b); G.inv.add(g); });
 })();
 
+/* ====================== BATERÍAS (módulo 710 x 295 x 185 mm, apilables hasta 4) ====================== */
+(function(){
+  const BW=0.710, BH=0.295, BD=0.185, GAP=0.004;
+  const mB=new THREE.MeshStandardMaterial({color:0xd6d8da,roughness:.55}), mP=new THREE.MeshStandardMaterial({color:0xeceeef,roughness:.45}),
+        mK=new THREE.MeshStandardMaterial({color:0x17181a,roughness:.5}), mS=new THREE.MeshStandardMaterial({color:0x7f8489,roughness:.6});
+  const bx=(g,w,h,d,x,y,z,m)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(x,y,z); g.add(o); return o; };
+  function stack(n){
+    const g=new THREE.Group();
+    bx(g,BW+0.05,0.05,BD+0.07,0,0.025+0.03,0,mS);                         // base de piso
+    [[-0.3,0.12],[0.3,0.12],[-0.3,-0.12],[0.3,-0.12]].forEach(([x,z])=>bx(g,0.04,0.03,0.04,x,0.015,z*0.6,mK)); // pies
+    for(let i=0;i<n;i++){
+      const y=0.08+BH/2+i*(BH+GAP);
+      bx(g,BW,BH,BD,0,y,0,mB);                                           // módulo
+      bx(g,BW*0.80,BH*0.84,0.006,BW*0.06,y,-BD/2-0.002,mP);             // tapa frontal (hacia el sur, z negativa)
+      bx(g,0.09,0.012,0.008,BW*0.30,y+BH*0.18,-BD/2-0.007,mK);          // logotipo
+      bx(g,0.05,BH*0.90,0.03,-(BW/2-0.035),y,-BD/2+0.01,mK);                // columna de conectores (lado derecho)
+    }
+    return g;
+  }
+  // dos stacks de 4 contra la pared norte, dentro del taller (cara interior del muro norte, piso del nivel de talleres 3.4 m)
+  const th=Math.atan(KSH);
+  [1.7,2.85].forEach(a=>{ const g=stack(4); g.position.set(a,3.4,-(northB(a)+0.25+0.03+BD/2)); g.rotation.y=th; G.bat.add(g); });
+})();
+
 /* ====================== Etiquetas con líneas de guía ====================== */
 const svg = document.getElementById('svg');
 const d2=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]), mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];
@@ -503,6 +530,7 @@ const LBL = [
   {t:'DEPÓSITO EXISTENTE', g:'deposito', m:[DEP.a,DEP.b,5.2/sH], dy:-1},
   {t:'EDIFICIO VECINO · 3 pisos', g:'vecino', m:[NB.a,NB.b,10.3/sH], dy:-1},
   {t:'EXISTENTE · 2 niveles (bloque)', g:'existente', m:[5.2,0.1,6.4/sH], dy:-1},
+  {t:'BATERÍAS · 8 × 5.12 kWh = 40.96 kWh', g:'bat', m:[2.3,0.4,4.9/sH], dy:-1},
   {t:'3 INVERSORES · 30 kW · 120/240 V', g:'inv', m:[0.5,3.82,5.5/sH], dy:-1},
   {t:'ESCALERA EXISTENTE', g:'existente', m:[13.7,0.5,1.7/sH], dy:-1},
   {t:'EXISTENTE · ruina 2 niveles', g:'existente', m:[FC[0],sI(FC[0]),5.0/sH], dy:-1},
