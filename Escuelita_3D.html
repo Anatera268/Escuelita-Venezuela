@@ -37,7 +37,7 @@
     <button id="vIso" class="on">Isométrica</button><button id="vPer">Perspectiva</button><button id="vTop">Planta</button>
   </details>
   <details open><summary>Estado actual (fotos)</summary>
-    <label><input type="checkbox" data-g="existente" checked><span class="sw" style="background:#a9a291"></span>Edificio existente</label>
+    <label><input type="checkbox" data-g="existente"><span class="sw" style="background:#a9a291"></span>Edificio existente</label>
   </details>
   <details open><summary>Contexto (fuera del proyecto)</summary>
     <label><input type="checkbox" data-g="deposito" checked><span class="sw" style="background:#d8cfb8"></span>Depósito existente</label>
@@ -66,8 +66,8 @@
     <div class="sub" id="sInfo" style="margin-top:6px"></div>
   </details>
   <details open><summary>Paneles solares</summary>
-    <label><input type="checkbox" data-g="pan_t" checked><span class="sw" style="background:#1f3358"></span>Área de talleres · <span id="cntT">16</span> paneles</label>
-    <label><input type="checkbox" data-g="pan_d" checked><span class="sw" style="background:#1f3358"></span>Depósito existente · <span id="cntD">16</span> paneles</label>
+    <label><input type="checkbox" data-g="pan_t" checked><span class="sw" style="background:#1f3358"></span>Área de talleres · <span id="cntT">16</span> paneles (<span id="kwT">10.16</span> kW)</label>
+    <label><input type="checkbox" data-g="pan_d" checked><span class="sw" style="background:#1f3358"></span>Depósito existente · <span id="cntD">16</span> paneles (<span id="kwD">10.16</span> kW)</label>
   </details>
   <details open><summary>Inversores</summary>
     <label><input type="checkbox" data-g="inv" checked><span class="sw" style="background:#eceeef"></span>Área de talleres · 3 inversores</label>
@@ -382,9 +382,9 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
 }
 (function(){
   const nrm=v=>{const L=Math.hypot(v[0],v[1]);return [v[0]/L,v[1]/L];};
-  // Área de talleres: máximo de paneles sobre la losa del nivel de talleres (6.83 m), a 20 cm del borde, 10° al sur, con un pasillo de servicio de 1.5 m
+  // Área de talleres: máximo de paneles sobre la losa del nivel de talleres (6.83 m), a 30 cm del borde, 10° al sur, con un pasillo de servicio de 1.5 m en el medio
   (function(){
-    const T=10, S=0.2, AI=1.5, gu=0.02, gv=0.15, c10=Math.cos(THREE.MathUtils.degToRad(T));
+    const T=10, S=0.3, AI=1.5, gu=0.02, gv=0.15, c10=Math.cos(THREE.MathUtils.degToRad(T));
     const poly=[[0,0],[10.45,10.45*KSH],[10.45,10.45*KSH+7.64],[0,7.64]];
     const dB=nrm([1,KSH]);
     function lay(ang,port){
@@ -396,28 +396,42 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
       const span=v=>{ const xs=[]; for(let i=0;i<4;i++){ const p=I[i], q=I[(i+1)%4]; if((p[1]-v)*(q[1]-v)<=0 && p[1]!==q[1]) xs.push(p[0]+(q[0]-p[0])*(v-p[1])/(q[1]-p[1])); } return xs.length>1?[Math.min(...xs),Math.max(...xs)]:null; };
       const vMin=Math.min(...I.map(p=>p[1])), vMax=Math.max(...I.map(p=>p[1])), uMin=Math.min(...I.map(p=>p[0])), uMax=Math.max(...I.map(p=>p[0]));
       const w=port?PH:PW, h=(port?PW:PH)*c10; let best=null;
+      const ivAt=v=>{ const s0=span(v), s1=span(v+h); return (s0&&s1)?[Math.max(s0[0],s1[0]),Math.min(s0[1],s1[1])]:[1,0]; };
+      // (a) pasillo vertical (separa la instalación en izquierda y derecha, ambos lados con paneles en cada fila)
       for(let off=0; off<=1.0; off+=0.05){
         const vs=[]; for(let v=vMin+off; v+h<=vMax+1e-6; v+=h+gv) vs.push(v);
-        if(!vs.length) continue;
-        const iv=vs.map(v=>{ const s0=span(v), s1=span(v+h); return (s0&&s1)?[Math.max(s0[0],s1[0]),Math.min(s0[1],s1[1])]:[1,0]; });
+        if(!vs.length) continue; const iv=vs.map(ivAt);
         for(let ua=uMin; ua<=uMax; ua+=0.02){
           const cR=([L,R])=>ua>R?0:Math.max(0,Math.floor((ua-L+gu)/(w+gu))), cL=([L,R])=>ua+AI<L?0:Math.max(0,Math.floor((R-(ua+AI)+gu)/(w+gu)));
-          const t=iv.reduce((t,r)=>t+cR(r)+cL(r),0); if(!best||t>best.t) best={t,ua,vs,iv,cR,cL,d,n,w,h,port};
+          if(!iv.every(r=>cR(r)>=1&&cL(r)>=1)) continue;
+          const bal=iv.every(r=>Math.min(cR(r),cL(r))>=0.3*(cR(r)+cL(r)));
+          if(!bal) continue;
+          const t=iv.reduce((t,r)=>t+cR(r)+cL(r),0); if(!best||t>best.t) best={t,mode:'V',ua,vs,iv,cR,cL,d,n,w,h,port};
         }
+      }
+      // (b) pasillo horizontal entre filas, cerca del centro
+      for(let ka=1; ka<=6; ka++) for(let off=0; off<=1.0; off+=0.05){
+        let v=vMin+off, k=0; const rows=[];
+        while(v+h<=vMax+1e-6){ const [L,R]=ivAt(v), c=Math.floor((R-L+gu)/(w+gu)); if(c<1) break; rows.push({v,c,L,R}); k++; v+=h+(k===ka?AI:gv); }
+        if(rows.length<=ka || Math.min(ka,rows.length-ka)<Math.max(1,Math.round(rows.length*0.3))) continue;
+        const t=rows.reduce((t,r)=>t+r.c,0); if(!best||t>best.t) best={t,mode:'H',rows,d,n,w,h,port};
       }
       return best;
     }
     let B=null;
     [true,false].forEach(port=>{ for(let g=-15; g<=15; g++){ const L=lay(g,port); if(L&&(!B||L.t>B.t)) B=L; } });
     const f=(u,v)=>[u*B.d[0]+v*B.n[0], u*B.d[1]+v*B.n[1]];
-    B.vs.forEach((v,i)=>{
-      for(let k=0;k<B.cR(B.iv[i]);k++) panelAt('pan_t',f(B.ua-B.w/2-k*(B.w+gu), v+B.h/2),B.d,B.port,T,6.83);
-      for(let k=0;k<B.cL(B.iv[i]);k++) panelAt('pan_t',f(B.ua+AI+B.w/2+k*(B.w+gu), v+B.h/2),B.d,B.port,T,6.83);
-    });
-    window.PAN_T_INFO={port:B.port,ua:B.ua,rows:B.iv.map(r=>[B.cL(r),B.cR(r)]),span:B.iv}; window.PAN_T=G.pan_t.children.length; document.getElementById('cntT').textContent=window.PAN_T;
+    if(B.mode==='V'){
+      B.vs.forEach((v,i)=>{
+        for(let k=0;k<B.cR(B.iv[i]);k++) panelAt('pan_t',f(B.ua-B.w/2-k*(B.w+gu), v+B.h/2),B.d,B.port,T,6.83);
+        for(let k=0;k<B.cL(B.iv[i]);k++) panelAt('pan_t',f(B.ua+AI+B.w/2+k*(B.w+gu), v+B.h/2),B.d,B.port,T,6.83);
+      });
+    } else B.rows.forEach(r=>{ const tot=r.c*B.w+(r.c-1)*gu, u0=(r.L+r.R)/2-tot/2; for(let i=0;i<r.c;i++) panelAt('pan_t',f(u0+B.w/2+i*(B.w+gu), r.v+B.h/2),B.d,B.port,T,6.83); });
+    window.PAN_T_INFO={mode:B.mode,port:B.port,rows:B.mode==='H'?B.rows.map(r=>r.c):B.iv.map(r=>[B.cL(r),B.cR(r)])};
+    window.PAN_T=G.pan_t.children.length; document.getElementById('cntT').textContent=window.PAN_T; document.getElementById('kwT').textContent=(window.PAN_T*0.635).toFixed(2);
   })();
-  // Depósito existente: máximo de paneles sobre su techo, a 20 cm del borde, con un pasillo de servicio de 1.5 m
-  const TILT=10, SET=0.2, AISLE=1.5, GU=0.02, GV=0.15, ct=Math.cos(THREE.MathUtils.degToRad(TILT));
+  // Depósito existente: máximo de paneles sobre su techo, a 30 cm del borde, con un pasillo de servicio de 1.5 m
+  const TILT=10, SET=0.3, AISLE=1.5, GU=0.02, GV=0.15, ct=Math.cos(THREE.MathUtils.degToRad(TILT));
   const cw=[px2w(391,200),LW.A,LW.D,px2w(391.2,303.3)];
   const wcx=cw.reduce((t,c)=>t+c[0],0)/4, wcz=cw.reduce((t,c)=>t+c[1],0)/4;
   const roofL=cw.map(c=>{ let dx=c[0]-wcx, dz=c[1]-wcz; const L=Math.hypot(dx,dz); dx+=dx/L*0.15; dz+=dz/L*0.15; return toL([wcx+dx,wcz+dz]); });  // techo con su alero
@@ -449,12 +463,12 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
   const fromUV=(u,v)=>[O[0]+u*d2[0]+v*n2[0], O[1]+u*d2[1]+v*n2[1]];
   window.PAN_D_FIT={ang:bestAng, rows:iv.map(r=>[cntL(uaBest,r),cntR(uaBest,r)])};
   rowsV.forEach((v,i)=>{
-    for(let k=0;k<cntR(uaBest,iv[i]);k++) panelAt('pan_d',fromUV(uaBest-wP/2-k*(wP+GU), v+hP/2),d2,true,TILT,5.14);
+    if(i>=2) for(let k=0;k<cntR(uaBest,iv[i]);k++) panelAt('pan_d',fromUV(uaBest-wP/2-k*(wP+GU), v+hP/2),d2,true,TILT,5.14);
     for(let k=0;k<cntL(uaBest,iv[i]);k++) panelAt('pan_d',fromUV(uaBest+AISLE+wP/2+k*(wP+GU), v+hP/2),d2,true,TILT,5.14);
   });
   const best={rows:iv.map((r)=>({cnt:cntR(uaBest,r)+cntL(uaBest,r)}))};
   window.PAN_D=G.pan_d.children.length; window.PAN_D_INFO={port:best.port,rows:best.rows.map(r=>r.cnt),aisleAfter:best.aisleAfter};
-  document.getElementById('cntD').textContent=window.PAN_D;
+  document.getElementById('cntD').textContent=window.PAN_D; document.getElementById('kwD').textContent=(window.PAN_D*0.635).toFixed(2);
 })();
 
 /* ====================== INVERSORES (Growatt, 45.7 x 85.5 x 25.6 cm) ====================== */
