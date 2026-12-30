@@ -71,10 +71,10 @@
     <label><input type="checkbox" data-g="pan_d" checked><span class="sw" style="background:#1f3358"></span>Depósito existente · <span id="cntD">16</span> paneles (<span id="kwD">10.16</span> kW)</label>
   </details>
   <details open><summary>Inversores</summary>
-    <label><input type="checkbox" data-g="inv" checked><span class="sw" style="background:#eceeef"></span>Área de talleres · 3 inversores (30 kW total, 120/240 V)</label>
+    <label><input type="checkbox" data-g="inv" checked><span class="sw" style="background:#eceeef"></span>Oficinas, piso 2 · 3 inversores (30 kW total, 120/240 V)</label>
   </details>
   <details open><summary>Baterías</summary>
-    <label><input type="checkbox" data-g="bat" checked><span class="sw" style="background:#d6d8da"></span>Área de talleres · 2 stacks de 4 módulos de 5.12 kWh (40.96 kWh)</label>
+    <label><input type="checkbox" data-g="bat" checked><span class="sw" style="background:#d6d8da"></span>Oficinas, piso 2 · 2 stacks de 4 módulos de 5.12 kWh (40.96 kWh)</label>
   </details>
   <details open><summary>Opciones</summary>
     <label><input type="checkbox" data-g="terreno"><span class="sw" style="background:#f5b800"></span>Linderos del terreno</label>
@@ -232,9 +232,12 @@ prismL('base',LOTPTS,-0.4,0,slabMat(0xb9b9b6));
 /* ================= PROYECTO A CONSTRUIR ================= */
 const YH=3.4;                                                  // altura de nivel 1
 /* --- AULAS NIVEL 1 (amarillo): de la colindancia este (edificio vecino) a la oeste (depósito) --- */
-const YS=a=>northB(a)+7.64;                                      // borde sur de nivel 1: paralelo al lindero norte
+const YD=8.0873;                                                // fondo de nivel 1: deja 2.85 m hasta la pared norte de oficinas en su extremo este
+const YS=a=>northB(a)+YD;                                        // borde sur de nivel 1: paralelo al lindero norte
 const yW=(()=>{let a=LP.A[0]; for(let i=0;i<40;i++) a=westA(YS(a)); return a;})();
-const YPOLY=[[0,0],LP.A,[yW,YS(yW)],[0,YS(0)]];
+const KS0=(LP.A[1]-LP.B[1])/(LP.A[0]-LP.B[0]), nW=b=>3.2+KS0*b;     // pared oeste de baños (cizallada)
+let nA=nW(YD); for(let i=0;i<5;i++) nA=nW(YS(nA));
+const YPOLY=[[0,0],LP.A,[yW,YS(yW)],[nA,YS(nA)],[nW(7.64),7.64],[0,7.64]];   // nivel 1 rodea a baños (b 7.64+)
 prismL('aulas',YPOLY,0,YH-0.3,glassMat(0xf0ea7c,.36));
 prismL('aulas',YPOLY,YH-0.3,YH,slabMat(0xa8aa96));              // losa-terraza
 (function(){
@@ -293,7 +296,7 @@ prismL('oficinas',ROOF,7.6,7.92,slabMat(0x5f5f5f));
 
 /* --- la pared norte del edificio sigue el lindero norte (inclinado); la sur es paralela --- */
 const KSH=(LP.A[1]-LP.B[1])/(LP.A[0]-LP.B[0]);
-[G.e1,G.talleres,G.parque,G.inv].forEach(gr=>{ gr.matrixAutoUpdate=false; gr.matrix.set(1,0,0,0, 0,1,0,0, -KSH,0,1,0, 0,0,0,1); });
+[G.e1,G.talleres,G.parque].forEach(gr=>{ gr.matrixAutoUpdate=false; gr.matrix.set(1,0,0,0, 0,1,0,0, -KSH,0,1,0, 0,0,0,1); });
 
 /* --- Escalera exterior de concreto: paralela a la colindancia norte; sube hacia el este hasta la puerta del piso de taller --- */
 (function(){
@@ -348,7 +351,7 @@ const DEP = (function(){
 const NB = (function(){
   const c=[LW.B,px2w(680,242.2),px2w(680.8,342.8),LW.C];
   const mTan=new THREE.MeshStandardMaterial({color:0xd9c697,roughness:1}), mBand=new THREE.MeshStandardMaterial({color:0xc4b182,roughness:1});
-  const F=3.2, ctr=prism('vecino',c,0,F*3,mTan);
+  const TOP=6.83+4.5, PAR=0.6, F=(TOP-PAR)/3, ctr=prism('vecino',c,0,F*3,mTan);   // 4.5 m sobre el techo de talleres (6.83 m)
   for(let f=1;f<=3;f++) prism('vecino',c,F*f-0.18,F*f+0.12,mBand,0.06,null);
   prism('vecino',c,F*3,F*3+0.6,mBand,0.06);
   return ctr;
@@ -494,8 +497,9 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
     return g;
   }
   // pared derecha (este) del área de talleres, cara interior; frente hacia el oeste
-  const base=3.4+1.0;                                              // parte baja a 1.0 m del piso del nivel de talleres
-  [2.3,3.82,5.34].forEach(b=>{ const g=inverter(); g.position.set(0.25+ID/2+0.01,base,-b); G.inv.add(g); });
+  // pared este de las oficinas, piso 2 (losa a 4.13 m), cara interior; frente hacia el oeste
+  const base=4.13+1.0;                                             // parte baja a 1.0 m del piso del nivel 2
+  [0.55,1.615,2.68].forEach(d=>{ const g=inverter(); g.position.set(FA0+ID/2+0.01,base,-(nI(FA0)+d)); G.inv.add(g); });
 })();
 
 /* ====================== BATERÍAS (módulo 710 x 295 x 185 mm, apilables hasta 4) ====================== */
@@ -517,9 +521,9 @@ function panelGrid(g,c,d,n,cols,rows,yRoof,pd,pn,port,tiltDeg){
     }
     return g;
   }
-  // dos stacks de 4 contra la pared norte, dentro del taller (cara interior del muro norte, piso del nivel de talleres 3.4 m)
+  // dos stacks de 4 contra la pared norte, dentro de las oficinas, piso 2 (cara interior del muro norte, losa a 4.13 m)
   const th=Math.atan(KSH);
-  [1.7,2.85].forEach(a=>{ const g=stack(4); g.position.set(a,3.4,-(northB(a)+0.25+0.03+BD/2)); g.rotation.y=th; G.bat.add(g); });
+  [FA0+1.25,FA0+2.35].forEach(a=>{ const g=stack(4); g.position.set(a,4.13,-(nI(a)+0.03+BD/2)); g.rotation.y=th; G.bat.add(g); });
 })();
 
 /* ====================== Etiquetas con líneas de guía ====================== */
@@ -532,17 +536,17 @@ const LBL = [
   {t:'OFICINAS DE LA COMUNIDAD', g:'oficinas', m:[FC[0],nI(FC[0]),1.9/sH], dy:1},
   {t:'AULAS NIVEL 1',     g:'aulas',    m:[12,YS(12),1.7/sH], dy:1},
   {t:'DEPÓSITO EXISTENTE', g:'deposito', m:[DEP.a,DEP.b,5.2/sH], dy:-1},
-  {t:'EDIFICIO VECINO · 3 pisos', g:'vecino', m:[NB.a,NB.b,10.3/sH], dy:-1},
+  {t:'EDIFICIO VECINO · 3 pisos', g:'vecino', m:[NB.a,NB.b,11.45/sH], dy:-1},
   {t:'EXISTENTE · 2 niveles (bloque)', g:'existente', m:[5.2,0.1,6.4/sH], dy:-1},
-  {t:'BATERÍAS · 8 × 5.12 kWh = 40.96 kWh', g:'bat', m:[2.3,0.4,4.9/sH], dy:-1},
-  {t:'3 INVERSORES · 30 kW · 120/240 V', g:'inv', m:[0.5,3.82,5.5/sH], dy:-1},
+  {t:'BATERÍAS · 8 × 5.12 kWh = 40.96 kWh', g:'bat', m:[FA0+1.8,nI(FA0+1.8),5.5/sH], dy:-1},
+  {t:'3 INVERSORES · 30 kW · 120/240 V', g:'inv', m:[FA0+0.2,nI(FA0)+1.6,6.4/sH], dy:1},
   {t:'ESCALERA EXISTENTE', g:'existente', m:[13.7,0.5,1.7/sH], dy:-1},
   {t:'EXISTENTE · ruina 2 niveles', g:'existente', m:[FC[0],sI(FC[0]),5.0/sH], dy:-1},
 ];
 const eN=mid(LP.B,LP.A), eE=mid(LP.B,LP.C), eS=mid(LP.C,LP.D), eW=mid(LP.A,LP.D);
 const DIM = [
   {t:'139.95 m²', m:[DEP.a,DEP.b,5.2/sH], g:'deposito'},
-  {t:'193.34 m²', m:[NB.a,NB.b,10.3/sH], g:'vecino'},
+  {t:'193.34 m²', m:[NB.a,NB.b,11.45/sH], g:'vecino'},
   {t:'10.45 m',  m:[5.2,0,6.9/sH],  g:'talleres'},
   {t:'7.64 m',  m:[10.45,3.8,6.9/sH], g:'talleres'},
   {t:'79.84 m²', m:[5.2,3.8,6.9/sH], g:'talleres'},
